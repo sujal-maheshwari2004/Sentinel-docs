@@ -1,0 +1,2232 @@
+Directory structure:
+└── sentinel-docs/
+    ├── README.md
+    ├── docusaurus.config.ts
+    ├── package.json
+    ├── sidebars.ts
+    ├── tsconfig.json
+    ├── docs/
+    │   ├── intro.md
+    │   ├── api/
+    │   │   ├── emitted-metrics.md
+    │   │   ├── sentinel-config.md
+    │   │   └── watch-config.md
+    │   ├── guides/
+    │   │   ├── configuration.md
+    │   │   ├── drift-detection.md
+    │   │   ├── grafana-setup.md
+    │   │   ├── installation.md
+    │   │   ├── model-versioning.md
+    │   │   └── quick-start.md
+    │   └── models/
+    │       ├── arima.md
+    │       ├── custom-models.md
+    │       ├── exponential-smoothing.md
+    │       ├── linear.md
+    │       ├── overview.md
+    │       └── sgd.md
+    ├── src/
+    │   └── css/
+    │       └── custom.css
+    └── static/
+        └── .nojekyll
+
+================================================
+FILE: README.md
+================================================
+# Website
+
+This website is built using [Docusaurus](https://docusaurus.io/), a modern static website generator.
+
+## Installation
+
+```bash
+yarn
+```
+
+## Local Development
+
+```bash
+yarn start
+```
+
+This command starts a local development server and opens up a browser window. Most changes are reflected live without having to restart the server.
+
+## Build
+
+```bash
+yarn build
+```
+
+This command generates static content into the `build` directory and can be served using any static contents hosting service.
+
+## Deployment
+
+Using SSH:
+
+```bash
+USE_SSH=true yarn deploy
+```
+
+Not using SSH:
+
+```bash
+GIT_USER=<Your GitHub username> yarn deploy
+```
+
+If you are using GitHub pages for hosting, this command is a convenient way to build the website and push to the `gh-pages` branch.
+
+
+
+================================================
+FILE: docusaurus.config.ts
+================================================
+[Empty file]
+
+
+================================================
+FILE: package.json
+================================================
+{
+  "name": "sentinel-docs",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "docusaurus": "docusaurus",
+    "start": "docusaurus start",
+    "build": "docusaurus build",
+    "swizzle": "docusaurus swizzle",
+    "deploy": "docusaurus deploy",
+    "clear": "docusaurus clear",
+    "serve": "docusaurus serve",
+    "write-translations": "docusaurus write-translations",
+    "write-heading-ids": "docusaurus write-heading-ids",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@docusaurus/core": "3.10.1",
+    "@docusaurus/faster": "3.10.1",
+    "@docusaurus/preset-classic": "3.10.1",
+    "@mdx-js/react": "^3.0.0",
+    "clsx": "^2.0.0",
+    "prism-react-renderer": "^2.3.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@docusaurus/module-type-aliases": "3.10.1",
+    "@docusaurus/tsconfig": "3.10.1",
+    "@docusaurus/types": "3.10.1",
+    "@types/react": "^19.0.0",
+    "typescript": "~6.0.2"
+  },
+  "browserslist": {
+    "production": [
+      ">0.5%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 3 chrome version",
+      "last 3 firefox version",
+      "last 5 safari version"
+    ]
+  },
+  "engines": {
+    "node": ">=20.0"
+  }
+}
+
+
+
+================================================
+FILE: sidebars.ts
+================================================
+[Empty file]
+
+
+================================================
+FILE: tsconfig.json
+================================================
+// This file is not used by "docusaurus start/build" commands.
+// It is here to improve your IDE experience (type-checking, autocompletion...),
+// and can also run the package.json "typecheck" script manually.
+{
+  "extends": "@docusaurus/tsconfig",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "ignoreDeprecations": "6.0",
+    "strict": true
+  },
+  "exclude": [".docusaurus", "build"]
+}
+
+
+
+================================================
+FILE: docs/intro.md
+================================================
+---
+id: intro
+title: Introduction
+sidebar_label: Introduction
+slug: /
+---
+
+# SENTINEL
+
+`[INFO]` MLOps pipeline sitting transparently between Prometheus and Grafana.
+
+```
+Prometheus â”€â”€â–º SENTINEL â”€â”€â–º /metrics â”€â”€â–º Grafana
+```
+
+Sentinel scrapes your metrics, trains lightweight time-series models, and emits
+predictions back as standard Prometheus metrics â€” so Grafana can display real and
+predicted data side by side with **zero changes** to either Prometheus or Grafana.
+
+---
+
+## How it works
+
+Sentinel has three internal subsystems:
+
+### `[INGESTOR]` Data Ingestor
+
+Pulls metrics from Prometheus on a configurable interval and maintains a sliding
+window buffer per metric. Once the buffer fills the configured lookback window,
+cold start training begins automatically.
+
+### `[PIPELINE]` MLOps Pipeline
+
+Trains one model per watched metric. After cold start, it monitors prediction drift
+using a rolling MAE window. When drift crosses a threshold it triggers either a
+**finetune** (low severity) or **full retrain** (high severity). All training runs
+in a background thread so predictions keep serving during retraining. Every trained
+model is versioned, persisted to disk, and can be rolled back.
+
+### `[EMITTER]` Data Emitter
+
+Exposes predictions on a `/metrics` endpoint in standard Prometheus exposition format.
+Grafana scrapes it the same way it scrapes Prometheus. No plugins, no code changes
+on either side.
+
+---
+
+## Why Sentinel?
+
+| Problem | Sentinel's answer |
+|---|---|
+| Want to alert on anomalies before they happen | Emits `_sentinel_predicted` metrics Grafana can threshold on |
+| Model retraining disrupts serving | Training runs in background threads; serving never stops |
+| Don't want to change your Prometheus/Grafana setup | Sentinel is a transparent proxy â€” no config changes needed |
+| Need rollback when a model degrades | Every version persisted; one call to `sentinel.rollback()` |
+| Don't want to maintain sklearn/statsmodels | Zero heavyweight ML deps â€” pure numpy + joblib |
+
+---
+
+## Quick example
+
+```python title="main.py"
+from sentinel import Sentinel, SentinelConfig, WatchConfig
+from sentinel.pipeline.models import ExponentialSmoothingModel
+
+config = SentinelConfig(
+    prometheus_url="http://localhost:9090",
+    emitter_port=8080,
+    artifact_store="./sentinel_artifacts",
+    watches=[
+        WatchConfig(
+            metric="http_request_duration_seconds",
+            labels={"job": "api"},
+            model_class=ExponentialSmoothingModel,
+            granularity="1m",
+            horizon="5m",
+            lookback="30m",
+            cron="0 */6 * * *",
+        )
+    ]
+)
+
+Sentinel(config).start()
+```
+
+Point Grafana at `http://localhost:8080` as a Prometheus datasource. Done.
+
+---
+
+## Requirements
+
+- Python `>= 3.11`
+- `numpy >= 1.26.0`
+- `httpx >= 0.27.0`
+- `joblib >= 1.3.0`
+- `prometheus-client >= 0.20.0`
+- `croniter >= 2.0.0`
+
+:::info [STATUS: ALPHA]
+Sentinel is currently `v0.1.0` and under active development. The API is stable but
+minor changes may occur before `v1.0.0`.
+:::
+
+
+================================================
+FILE: docs/api/emitted-metrics.md
+================================================
+---
+id: emitted-metrics
+title: Emitted Metrics
+sidebar_label: Emitted Metrics
+---
+
+# EMITTED METRICS
+
+`[INFO]` Full reference for all Prometheus gauges Sentinel emits on its `/metrics` endpoint.
+
+---
+
+## Gauge series
+
+For each watched metric, Sentinel emits:
+
+| Metric name | Condition | Description |
+|---|---|---|
+| `{metric}_sentinel_predicted` | Always | Predicted values, one gauge per horizon step |
+| `{metric}_sentinel_predicted_lower` | `emit_confidence_bounds=True` | Lower confidence bound |
+| `{metric}_sentinel_predicted_upper` | `emit_confidence_bounds=True` | Upper confidence bound |
+
+Dots and hyphens in `{metric}` are replaced with underscores to satisfy Prometheus naming rules.
+
+---
+
+## Labels
+
+Every emitted gauge carries the original metric's label set **plus** these Sentinel labels:
+
+| Label | Example | Description |
+|---|---|---|
+| `sentinel_horizon` | `"5m"` | Prediction horizon from `WatchConfig.horizon` |
+| `sentinel_version` | `"v3"` | Model version ID that produced the prediction |
+| `sentinel_step` | `"1"` ... `"5"` | Step index within the horizon, 1-indexed |
+
+---
+
+## Example exposition output
+
+For a metric `http_request_duration_seconds` with `horizon="5m"`, `granularity="1m"`,
+and `labels={"job": "api"}`:
+
+```
+# HELP http_request_duration_seconds_sentinel_predicted Sentinel prediction for http_request_duration_seconds
+# TYPE http_request_duration_seconds_sentinel_predicted gauge
+http_request_duration_seconds_sentinel_predicted{job="api",sentinel_horizon="5m",sentinel_step="1",sentinel_version="v3"} 0.042
+http_request_duration_seconds_sentinel_predicted{job="api",sentinel_horizon="5m",sentinel_step="2",sentinel_version="v3"} 0.044
+http_request_duration_seconds_sentinel_predicted{job="api",sentinel_horizon="5m",sentinel_step="3",sentinel_version="v3"} 0.045
+http_request_duration_seconds_sentinel_predicted{job="api",sentinel_horizon="5m",sentinel_step="4",sentinel_version="v3"} 0.047
+http_request_duration_seconds_sentinel_predicted{job="api",sentinel_horizon="5m",sentinel_step="5",sentinel_version="v3"} 0.049
+```
+
+---
+
+## Querying in PromQL
+
+```promql
+# All prediction steps for a metric
+http_request_duration_seconds_sentinel_predicted{job="api"}
+
+# Specific horizon step (prediction 3 minutes ahead)
+http_request_duration_seconds_sentinel_predicted{job="api", sentinel_step="3"}
+
+# Latest prediction from a specific model version
+http_request_duration_seconds_sentinel_predicted{sentinel_version="v3"}
+
+# Confidence band (requires emit_confidence_bounds=True)
+http_request_duration_seconds_sentinel_predicted_lower{job="api", sentinel_horizon="5m"}
+http_request_duration_seconds_sentinel_predicted_upper{job="api", sentinel_horizon="5m"}
+```
+
+---
+
+## Update frequency
+
+Gauges are updated every **10 seconds** by the emitter loop. The values reflect the
+most recent inference run. Predictions are computed fresh on each tick from the latest
+buffer state.
+
+---
+
+## Gauge lifecycle
+
+Gauges are created **lazily** on the first prediction tick. Before a model is trained
+(cold start), no gauges exist for that metric. After cold start, gauges persist for
+the lifetime of the Sentinel process.
+
+If a model is rolled back, the `sentinel_version` label on all affected gauges updates
+on the next emitter tick to reflect the restored version.
+
+---
+
+## No-prediction ticks
+
+If the model is not ready (cold start in progress) or the buffer has insufficient data,
+the emitter skips that metric for the tick and logs:
+
+```
+[DEBUG] [http_request_duration_seconds] no prediction available this tick
+```
+
+Existing gauge values persist from the previous successful tick.
+
+
+================================================
+FILE: docs/api/sentinel-config.md
+================================================
+---
+id: sentinel-config
+title: SentinelConfig
+sidebar_label: SentinelConfig
+---
+
+# SentinelConfig
+
+`[INFO]` Top-level configuration dataclass. Passed directly to `Sentinel(config)`.
+
+```python
+from sentinel import SentinelConfig
+```
+
+---
+
+## Signature
+
+```python
+@dataclass
+class SentinelConfig:
+    prometheus_url: str = "http://localhost:9090"
+    emitter_port: int = 8080
+    artifact_store: str = "./sentinel_artifacts"
+    max_versions_per_metric: int = 5
+    watches: list[WatchConfig] = field(default_factory=list)
+    scrape_timeout: int = 10
+    emit_confidence_bounds: bool = False
+```
+
+---
+
+## Fields
+
+### `prometheus_url`
+**Type:** `str` â€” **Default:** `"http://localhost:9090"`
+
+URL of your Prometheus instance. Sentinel pings `{prometheus_url}/-/healthy` at startup
+and raises `RuntimeError` if unreachable.
+
+```python
+prometheus_url="http://prometheus.internal:9090"
+```
+
+### `emitter_port`
+**Type:** `int` â€” **Default:** `8080`
+
+Port Sentinel's `/metrics` HTTP server listens on. Must be a valid port number (1â€“65535).
+Point Grafana's Prometheus datasource at this port.
+
+```python
+emitter_port=9091
+```
+
+### `artifact_store`
+**Type:** `str` â€” **Default:** `"./sentinel_artifacts"`
+
+Directory where trained model artifacts are persisted. Created automatically if it doesn't exist.
+One subdirectory per metric key, one subdirectory per version.
+
+```python
+artifact_store="/var/lib/sentinel/artifacts"
+```
+
+### `max_versions_per_metric`
+**Type:** `int` â€” **Default:** `5`
+
+Maximum number of model versions retained per metric. When this limit is exceeded, the
+oldest retired versions are pruned (artifact files deleted). Active and rolled-back versions
+are never pruned.
+
+```python
+max_versions_per_metric=10
+```
+
+### `scrape_timeout`
+**Type:** `int` â€” **Default:** `10`
+
+HTTP timeout in seconds for Prometheus API requests. Applies to both
+`/api/v1/query` and `/api/v1/query_range` calls.
+
+```python
+scrape_timeout=30  # for slow Prometheus instances
+```
+
+### `emit_confidence_bounds`
+**Type:** `bool` â€” **Default:** `False`
+
+When `True`, emits two extra gauge series per metric:
+- `{metric}_sentinel_predicted_lower`
+- `{metric}_sentinel_predicted_upper`
+
+These are only populated if the model's `predict()` returns non-null `lower_bound`
+and `upper_bound` in its `PredictionResult`. The built-in models do not populate bounds
+by default.
+
+### `watches`
+**Type:** `list[WatchConfig]` â€” **Default:** `[]`
+
+List of `WatchConfig` instances, one per metric to watch. Must be non-empty â€” Sentinel
+raises `ConfigValidationError` at startup if this list is empty.
+
+---
+
+## Validation
+
+`SentinelConfig` is validated at `Sentinel.__init__()` via `validate_sentinel_config()`.
+Invalid config raises `ConfigValidationError` immediately â€” before any threads start.
+
+Validation checks:
+- `prometheus_url` is non-empty
+- `emitter_port` is in range 1â€“65535
+- `max_versions_per_metric >= 1`
+- `watches` is non-empty
+- Every `WatchConfig` in `watches` passes its own validation
+
+
+================================================
+FILE: docs/api/watch-config.md
+================================================
+---
+id: watch-config
+title: WatchConfig
+sidebar_label: WatchConfig
+---
+
+# WatchConfig
+
+`[INFO]` Per-metric configuration. One `WatchConfig` per metric you want Sentinel to watch and predict.
+
+```python
+from sentinel import WatchConfig
+```
+
+---
+
+## Signature
+
+```python
+@dataclass
+class WatchConfig:
+    metric: str
+    labels: dict[str, str] = field(default_factory=dict)
+    model_class: type[BaseModel] | None = None
+    cron: str = "0 */6 * * *"
+    granularity: str = "1m"
+    horizon: str = "5m"
+    lookback: str = "30m"
+    drift_finetune_threshold: float = 0.1
+    drift_retrain_threshold: float = 0.3
+```
+
+---
+
+## Fields
+
+### `metric`
+**Type:** `str` â€” **Required**
+
+Prometheus metric name. Must be a non-empty string matching an existing metric in Prometheus.
+
+```python
+metric="http_request_duration_seconds"
+```
+
+### `labels`
+**Type:** `dict[str, str]` â€” **Default:** `{}`
+
+Label filters as a dictionary. Used to build a Prometheus vector selector:
+
+```python
+labels={"job": "api", "status": "200"}
+# builds: http_request_duration_seconds{job="api",status="200"}
+```
+
+If empty, no label filtering is applied.
+
+### `model_class`
+**Type:** `type[BaseModel]` â€” **Required**
+
+The model class to use for this metric. Must be a class (not an instance) that
+subclasses `BaseModel`.
+
+```python
+from sentinel.pipeline.models import ExponentialSmoothingModel
+model_class=ExponentialSmoothingModel
+```
+
+### `granularity`
+**Type:** `str` â€” **Default:** `"1m"`
+
+Resolution of data points and predictions. Determines the step size used when
+scraping Prometheus and when building prediction timestamps.
+
+Accepted format: a number followed by `s`, `m`, `h`, `d`, or `w`.
+
+```python
+granularity="30s"  # 30-second resolution
+granularity="5m"   # 5-minute resolution
+```
+
+### `horizon`
+**Type:** `str` â€” **Default:** `"5m"`
+
+How far ahead to predict. Must be evenly divisible by `granularity`.
+`horizon / granularity` determines the number of prediction steps.
+
+```python
+horizon="15m"  # 15 steps ahead with granularity="1m"
+horizon="1h"   # 12 steps ahead with granularity="5m"
+```
+
+### `lookback`
+**Type:** `str` â€” **Default:** `"30m"`
+
+Size of the sliding window buffer. Must be greater than `horizon`.
+`lookback / granularity` determines `n_lags` â€” the number of lag features.
+
+```python
+lookback="2h"   # 120 lag features with granularity="1m"
+lookback="1d"   # 288 lag features with granularity="5m"
+```
+
+### `cron`
+**Type:** `str` â€” **Default:** `"0 */6 * * *"`
+
+5-field cron expression for the scheduled retraining interval.
+Retraining also fires on drift triggers independently of this schedule.
+
+```python
+cron="0 2 * * *"     # daily at 02:00 UTC
+cron="*/30 * * * *"  # every 30 minutes
+```
+
+### `drift_finetune_threshold`
+**Type:** `float` â€” **Default:** `0.1`
+
+Rolling MAE above this value triggers a `partial_fit` (finetune).
+Must be positive and less than `drift_retrain_threshold`.
+
+### `drift_retrain_threshold`
+**Type:** `float` â€” **Default:** `0.3`
+
+Rolling MAE above this value triggers a full `fit` (retrain from scratch).
+Must be positive and greater than `drift_finetune_threshold`.
+
+---
+
+## Validation
+
+Each `WatchConfig` is validated at `Sentinel.__init__()`. Raises `ConfigValidationError` if:
+
+- `metric` is empty
+- `model_class` is `None`
+- `cron` is not a valid 5-field cron string
+- `granularity`, `horizon`, or `lookback` are not valid duration strings
+- `horizon` is not evenly divisible by `granularity`
+- `lookback` is not greater than `horizon`
+- `drift_finetune_threshold >= drift_retrain_threshold`
+- Either threshold is non-positive
+
+---
+
+## Metric key
+
+Internally Sentinel identifies each watch by a **metric key** â€” the metric name plus
+a sorted label fingerprint:
+
+```python
+# labels={}
+"http_request_duration_seconds"
+
+# labels={"job": "api", "env": "prod"}
+'http_request_duration_seconds{env="prod",job="api"}'
+```
+
+This key is used as the directory name in `artifact_store` and as the logging prefix.
+
+
+================================================
+FILE: docs/guides/configuration.md
+================================================
+---
+id: configuration
+title: Configuration
+sidebar_label: Configuration
+---
+
+# CONFIGURATION
+
+`[INFO]` Full reference for `SentinelConfig` and `WatchConfig`.
+
+---
+
+## SentinelConfig
+
+Top-level configuration object passed to `Sentinel(config)`.
+
+```python
+from sentinel import SentinelConfig
+
+config = SentinelConfig(
+    prometheus_url="http://localhost:9090",
+    emitter_port=8080,
+    artifact_store="./sentinel_artifacts",
+    max_versions_per_metric=5,
+    scrape_timeout=10,
+    emit_confidence_bounds=False,
+    watches=[...],
+)
+```
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `prometheus_url` | `str` | `"http://localhost:9090"` | URL of your Prometheus instance |
+| `emitter_port` | `int` | `8080` | Port Sentinel serves `/metrics` on |
+| `artifact_store` | `str` | `"./sentinel_artifacts"` | Directory for persisted model artifacts |
+| `max_versions_per_metric` | `int` | `5` | How many model versions to retain per metric |
+| `scrape_timeout` | `int` | `10` | HTTP timeout in seconds for Prometheus requests |
+| `emit_confidence_bounds` | `bool` | `False` | Whether to emit `_lower` and `_upper` bound gauges |
+| `watches` | `list[WatchConfig]` | `[]` | List of metrics to watch |
+
+---
+
+## WatchConfig
+
+One `WatchConfig` per metric you want Sentinel to track and predict.
+
+```python
+from sentinel import WatchConfig
+from sentinel.pipeline.models import ARIMAModel
+
+watch = WatchConfig(
+    metric="http_request_duration_seconds",
+    labels={"job": "api", "status": "200"},
+    model_class=ARIMAModel,
+    granularity="1m",
+    horizon="5m",
+    lookback="30m",
+    cron="0 */6 * * *",
+    drift_finetune_threshold=0.1,
+    drift_retrain_threshold=0.3,
+)
+```
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `metric` | `str` | *required* | Prometheus metric name |
+| `labels` | `dict[str, str]` | `{}` | Label filters â€” must match exactly one series |
+| `model_class` | `type[BaseModel]` | *required* | Model class to use for this metric |
+| `granularity` | `str` | `"1m"` | Data resolution e.g. `"30s"`, `"1m"`, `"5m"` |
+| `horizon` | `str` | `"5m"` | How far ahead to predict e.g. `"5m"`, `"1h"` |
+| `lookback` | `str` | `"30m"` | Feature window size â€” must be > horizon |
+| `cron` | `str` | `"0 */6 * * *"` | Retraining schedule as a 5-field cron string |
+| `drift_finetune_threshold` | `float` | `0.1` | MAE above this triggers finetune |
+| `drift_retrain_threshold` | `float` | `0.3` | MAE above this triggers full retrain |
+
+---
+
+## Duration strings
+
+`granularity`, `horizon`, and `lookback` all accept duration strings:
+
+| String | Meaning |
+|---|---|
+| `"30s"` | 30 seconds |
+| `"5m"` | 5 minutes |
+| `"1h"` | 1 hour |
+| `"2d"` | 2 days |
+| `"1w"` | 1 week |
+
+:::warning [WARN] Divisibility constraint
+`horizon` must be evenly divisible by `granularity`, and `lookback` must be greater than
+`horizon`. Sentinel raises `ConfigValidationError` at startup if these constraints are violated.
+:::
+
+---
+
+## Cron schedule
+
+The `cron` field accepts standard 5-field cron syntax:
+
+```
+â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ minute (0â€“59)
+â”‚ â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ hour (0â€“23)
+â”‚ â”‚ â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ day of month (1â€“31)
+â”‚ â”‚ â”‚ â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ month (1â€“12)
+â”‚ â”‚ â”‚ â”‚ â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ day of week (0â€“6, Sun=0)
+â”‚ â”‚ â”‚ â”‚ â”‚
+* * * * *
+```
+
+Common examples:
+
+```
+"0 */6 * * *"   # every 6 hours
+"0 2 * * *"     # every day at 02:00 UTC
+"*/30 * * * *"  # every 30 minutes
+"0 0 * * 0"     # every Sunday at midnight
+```
+
+---
+
+## Multiple metrics
+
+Watch as many metrics as you need â€” each gets its own model, buffer, drift monitor,
+and scheduler:
+
+```python
+config = SentinelConfig(
+    prometheus_url="http://localhost:9090",
+    emitter_port=8080,
+    watches=[
+        WatchConfig(
+            metric="http_request_duration_seconds",
+            labels={"job": "api"},
+            model_class=ExponentialSmoothingModel,
+            horizon="5m",
+            lookback="30m",
+        ),
+        WatchConfig(
+            metric="node_cpu_usage_percent",
+            labels={"instance": "server-01"},
+            model_class=SGDRegressorModel,
+            granularity="1m",
+            horizon="15m",
+            lookback="2h",
+        ),
+        WatchConfig(
+            metric="db_query_latency_seconds",
+            labels={"db": "postgres"},
+            model_class=ARIMAModel,
+            horizon="10m",
+            lookback="1h",
+        ),
+    ]
+)
+```
+
+---
+
+## Confidence bounds
+
+When `emit_confidence_bounds=True`, Sentinel emits two additional gauge series per metric:
+
+```promql
+http_request_duration_seconds_sentinel_predicted_lower{job="api", sentinel_horizon="5m"}
+http_request_duration_seconds_sentinel_predicted_upper{job="api", sentinel_horizon="5m"}
+```
+
+:::info [INFO]
+Confidence bounds are only emitted if the model's `predict()` method returns
+non-null `lower_bound` and `upper_bound` arrays in its `PredictionResult`.
+The built-in models do not emit bounds by default.
+:::
+
+
+================================================
+FILE: docs/guides/drift-detection.md
+================================================
+---
+id: drift-detection
+title: Drift Detection
+sidebar_label: Drift Detection
+---
+
+# DRIFT DETECTION
+
+`[INFO]` Sentinel continuously monitors model accuracy and retrains automatically when predictions degrade.
+
+---
+
+## How it works
+
+After each prediction, Sentinel stores the predicted value and its target timestamp.
+When that timestamp passes, it fetches the actual value from Prometheus and computes
+the absolute error — `|predicted - actual|`.
+
+These errors are accumulated in a rolling window (default: 60 samples per metric).
+The **rolling MAE** over that window is the drift score.
+
+```
+                   ┌─────────────────────────────────────┐
+   predict()  ───► │  pending_predictions[step] = (val, ts) │
+                   └─────────────────────────────────────┘
+                                    │
+                          ts passes (real time)
+                                    │
+                                    ▼
+                   fetch_latest() from Prometheus
+                                    │
+                                    ▼
+                   drift_monitor.record(predicted, actual)
+                                    │
+                                    ▼
+                   rolling_MAE = mean(|residuals|[-60:])
+```
+
+---
+
+## Severity levels
+
+| Condition | Severity | Action |
+|---|---|---|
+| `MAE < drift_finetune_threshold` | `NONE` | No action — keep serving current model |
+| `drift_finetune_threshold <= MAE < drift_retrain_threshold` | `LOW` | Trigger finetune on recent data |
+| `MAE >= drift_retrain_threshold` | `HIGH` | Trigger full retrain from scratch |
+
+Default thresholds:
+
+```python
+drift_finetune_threshold = 0.1   # MAE above 0.1 → finetune
+drift_retrain_threshold  = 0.3   # MAE above 0.3 → full retrain
+```
+
+---
+
+## Configuring thresholds
+
+Set thresholds per metric in `WatchConfig`:
+
+```python
+WatchConfig(
+    metric="http_request_duration_seconds",
+    model_class=ExponentialSmoothingModel,
+    drift_finetune_threshold=0.05,   # tighter — finetune earlier
+    drift_retrain_threshold=0.20,    # tighter — retrain earlier
+    ...
+)
+```
+
+:::warning [WARN] Threshold tuning
+Thresholds are in the same units as your metric. For latency in seconds, `0.1` means
+100ms of mean absolute error. For CPU percentage, `0.1` means 0.1% which is very tight.
+Tune thresholds to match the natural variability of each metric.
+:::
+
+---
+
+## Finetune vs full retrain
+
+### Finetune (`LOW` drift)
+
+Calls `model.partial_fit(X_recent, y_recent)` — continues training from existing
+weights/parameters on the most recent data in the buffer. Fast. Preserves learned
+patterns while adapting to recent shifts.
+
+Best for: gradual metric drift, seasonal shifts, slow trends.
+
+### Full retrain (`HIGH` drift)
+
+Calls `model.fit(X_full, y_full)` from scratch on the entire buffer.
+Replaces the model completely. Slower but more thorough.
+
+Best for: step changes, metric reclassification, sudden regime shifts.
+
+---
+
+## Training schedule
+
+Retraining fires on two independent triggers:
+
+1. **Drift trigger** — whenever `drift_monitor.check()` returns `LOW` or `HIGH` severity
+2. **Cron trigger** — on the configured cron schedule, regardless of drift
+
+After any drift-triggered retrain, the drift monitor resets to zero so the next
+window starts fresh.
+
+```
+ Buffer ready ──► Cold start training (once)
+      │
+      ▼
+ Every scheduler tick (10s):
+      ├─ drift severity == LOW?   ──► finetune  ──► reset drift monitor
+      ├─ drift severity == HIGH?  ──► retrain   ──► reset drift monitor
+      └─ cron due?                ──► retrain
+```
+
+---
+
+## Checking current drift
+
+```python
+status = sentinel.status()
+metric_status = status['http_request_duration_seconds{job="api"}']
+
+print(metric_status['drift_mae'])          # current rolling MAE
+print(metric_status['active_version_mae']) # MAE recorded at training time
+```
+
+---
+
+## Thread safety
+
+Drift detection runs in the emitter thread. Retraining runs in a dedicated trainer
+thread dispatched by the scheduler. Both are separate from the ingestor thread.
+The model registry uses `threading.RLock` for atomic model swaps so predictions
+continue serving during retraining without any locking visible to the emitter.
+
+
+================================================
+FILE: docs/guides/grafana-setup.md
+================================================
+---
+id: grafana-setup
+title: Grafana Setup
+sidebar_label: Grafana Setup
+---
+
+# GRAFANA SETUP
+
+`[INFO]` Zero-config integration â€” Grafana treats Sentinel like any Prometheus instance.
+
+---
+
+## Add Sentinel as a datasource
+
+1. Open Grafana â†’ **Connections** â†’ **Data sources** â†’ **Add new data source**
+2. Select **Prometheus**
+3. Set the URL to Sentinel's emitter port:
+
+```
+http://localhost:8080
+```
+
+4. Leave all other settings at defaults
+5. Click **Save & test** â€” you should see `[OK] Data source is working`
+
+---
+
+## Query predictions
+
+On any panel, add a second query using the Sentinel datasource.
+
+Sentinel emits predictions with the original metric name suffixed with `_sentinel_predicted`:
+
+```promql
+# Original metric (from your Prometheus datasource)
+http_request_duration_seconds{job="api"}
+
+# Sentinel prediction (from the Sentinel datasource)
+http_request_duration_seconds_sentinel_predicted{job="api", sentinel_horizon="5m"}
+```
+
+Both series appear on the same panel as overlapping lines.
+
+---
+
+## Prediction labels
+
+Every Sentinel gauge carries these extra labels:
+
+| Label | Example | Description |
+|---|---|---|
+| `sentinel_horizon` | `"5m"` | The prediction horizon configured in `WatchConfig` |
+| `sentinel_version` | `"v3"` | Model version that produced the prediction |
+| `sentinel_step` | `"1"`, `"2"` ... | Step index within the horizon, 1-indexed |
+
+---
+
+## Plotting individual horizon steps
+
+If your horizon is `"5m"` with `granularity="1m"`, Sentinel emits 5 step gauges.
+You can plot each step individually:
+
+```promql
+# Step 1 â€” prediction 1 minute ahead
+http_request_duration_seconds_sentinel_predicted{sentinel_step="1"}
+
+# Step 5 â€” prediction 5 minutes ahead
+http_request_duration_seconds_sentinel_predicted{sentinel_step="5"}
+```
+
+Or plot all steps at once and let Grafana split them by label:
+
+```promql
+http_request_duration_seconds_sentinel_predicted{job="api"}
+```
+
+---
+
+## Confidence bounds
+
+If `emit_confidence_bounds=True` in your `SentinelConfig`, two additional series are available:
+
+```promql
+# Lower bound
+http_request_duration_seconds_sentinel_predicted_lower{job="api", sentinel_horizon="5m"}
+
+# Upper bound
+http_request_duration_seconds_sentinel_predicted_upper{job="api", sentinel_horizon="5m"}
+```
+
+Use the **Fill below to** feature in Grafana Time Series panels to shade the confidence region.
+
+---
+
+## Alerting on predictions
+
+You can alert on predicted values before a threshold is actually breached:
+
+```promql
+# Alert when predicted latency will exceed 500ms within the horizon
+http_request_duration_seconds_sentinel_predicted{job="api", sentinel_step="5"} > 0.5
+```
+
+Set this as a Grafana alert rule with evaluation interval matching your `granularity`.
+
+---
+
+## Dashboard example
+
+A recommended panel setup for a single watched metric:
+
+| Panel | Query | Datasource |
+|---|---|---|
+| Actual vs Predicted | Both actual and `_sentinel_predicted` | Prometheus + Sentinel |
+| Prediction confidence band | `_lower` and `_upper` with fill | Sentinel |
+| Drift MAE | Custom stat panel from `sentinel.status()` | n/a |
+
+:::info [INFO] Multiple datasources on one panel
+Grafana supports mixing datasources per query on a single panel using **Mixed** as the
+datasource. This lets you overlay the real metric (from Prometheus) and the prediction
+(from Sentinel) without duplicating panels.
+:::
+
+
+================================================
+FILE: docs/guides/installation.md
+================================================
+---
+id: installation
+title: Installation
+sidebar_label: Installation
+---
+
+# INSTALLATION
+
+`[INFO]` Install Sentinel from PyPI. Requires Python 3.11 or higher.
+
+---
+
+## Via pip
+
+```bash
+pip install sentinel-mlops
+```
+
+## Via uv (recommended)
+
+```bash
+uv add sentinel-mlops
+```
+
+## From source
+
+```bash
+git clone https://github.com/sujal-maheshwari2004/Sentinel.git
+cd Sentinel
+pip install -e .
+```
+
+---
+
+## Dependencies
+
+Sentinel is intentionally lightweight. No sklearn, no statsmodels, no pandas.
+
+| Package | Version | Purpose |
+|---|---|---|
+| `numpy` | `>= 1.26.0` | Numerical computation for all models |
+| `httpx` | `>= 0.27.0` | HTTP client for Prometheus API calls |
+| `joblib` | `>= 1.3.0` | Model artifact serialization |
+| `prometheus-client` | `>= 0.20.0` | `/metrics` exposition server |
+| `croniter` | `>= 2.0.0` | Cron schedule parsing |
+
+---
+
+## Verify installation
+
+```python
+import sentinel
+print(sentinel.__version__)
+# [OK] 0.1.0
+```
+
+Or from the shell:
+
+```bash
+python -c "import sentinel; print('[OK]', sentinel.__version__)"
+```
+
+---
+
+## Development install
+
+If you want to run the test suite or contribute:
+
+```bash
+git clone https://github.com/sujal-maheshwari2004/Sentinel.git
+cd Sentinel
+pip install -e ".[dev]"
+pytest
+```
+
+Dev extras install `pytest >= 8.0.0` and `pytest-cov >= 5.0.0`.
+
+:::warning [WARN] Python version
+Sentinel uses `match` statements and `type[X]` annotations. Python 3.10 will not work.
+Use `python --version` to confirm you are on 3.11+.
+:::
+
+
+================================================
+FILE: docs/guides/model-versioning.md
+================================================
+---
+id: model-versioning
+title: Model Versioning
+sidebar_label: Model Versioning
+---
+
+# MODEL VERSIONING
+
+`[INFO]` Every training run produces a versioned, persisted artifact. Models can be rolled back at any time.
+
+---
+
+## How versioning works
+
+Every time Sentinel trains a model — cold start, drift-triggered, or cron-triggered —
+it produces a new `ModelVersion` record and saves the serialized model to disk.
+
+```
+artifact_store/
+  http_request_duration_seconds{job="api"}/
+    versions.json          ← version index
+    v1/
+      model.joblib         ← serialized model
+    v2/
+      model.joblib
+    v3/
+      model.joblib         ← active
+```
+
+The `versions.json` index tracks all versions and which is currently active:
+
+```json
+[
+  { "version_id": "v1", "status": "retired", "mae": 0.0081, ... },
+  { "version_id": "v2", "status": "retired", "mae": 0.0054, ... },
+  { "version_id": "v3", "status": "active",  "mae": 0.0042, ... }
+]
+```
+
+---
+
+## Version metadata
+
+Each `ModelVersion` record stores:
+
+| Field | Description |
+|---|---|
+| `version_id` | `"v1"`, `"v2"`, ... auto-incrementing |
+| `metric_key` | Metric name + label fingerprint |
+| `model_class` | Class name e.g. `"ExponentialSmoothingModel"` |
+| `trained_at` | ISO8601 UTC timestamp |
+| `training_policy` | `"full_retrain"` or `"finetune"` |
+| `drift_score_at_trigger` | Rolling MAE at the time training was triggered |
+| `mae` | Validation MAE of this version |
+| `mape` | Validation MAPE (%) of this version |
+| `n_samples` | Number of training samples used |
+| `artifact_path` | Absolute path to the `.joblib` file |
+| `status` | `"active"`, `"retired"`, or `"rolled_back"` |
+
+---
+
+## Rollback
+
+Roll back a metric to its previous stable version:
+
+```python
+sentinel = Sentinel(config)
+sentinel.start()
+
+# later, if v3 is underperforming:
+success = sentinel.rollback(
+    metric="http_request_duration_seconds",
+    labels={"job": "api"}
+)
+
+if success:
+    print("[OK] Rolled back to previous version")
+else:
+    print("[WARN] No previous version to roll back to")
+```
+
+Rollback is atomic — the model registry swaps the in-memory model reference
+under a lock. Prediction serving does not pause.
+
+---
+
+## Pruning
+
+Sentinel retains at most `max_versions_per_metric` versions per metric (default: `5`).
+When this limit is exceeded, the oldest **retired** versions are pruned — their
+`.joblib` artifact and directory are deleted.
+
+Active and rolled-back versions are never pruned.
+
+```python
+config = SentinelConfig(
+    max_versions_per_metric=10,  # keep more history
+    ...
+)
+```
+
+---
+
+## Restart recovery
+
+On restart, Sentinel automatically restores the last active model from disk:
+
+```
+[INIT] Checking artifact store for http_request_duration_seconds{job="api"}...
+[INFO] Restored model version v3 from disk — predictions resume immediately
+```
+
+This means predictions resume without waiting for a cold start buffer fill and retrain.
+The restored model serves until the next scheduled or drift-triggered retrain.
+
+---
+
+## Checking version status
+
+```python
+status = sentinel.status()
+
+for metric_key, info in status.items():
+    print(f"{metric_key}")
+    print(f"  active version : {info['active_version']}")
+    print(f"  version MAE    : {info['active_version_mae']:.4f}")
+    print(f"  current drift  : {info['drift_mae']:.4f}")
+    print(f"  buffer fill    : {info['buffer_fill']:.0%}")
+    print(f"  ready          : {info['ready']}")
+```
+
+:::info [INFO] Version IDs after rollback
+After a rollback, the next training run produces `v4` (or whichever is next in
+sequence) — version IDs are never reused. The rolled-back version's status stays
+`"rolled_back"` in the index permanently.
+:::
+
+
+================================================
+FILE: docs/guides/quick-start.md
+================================================
+---
+id: quick-start
+title: Quick Start
+sidebar_label: Quick Start
+---
+
+# QUICK START
+
+`[INFO]` Get Sentinel running in under 5 minutes.
+
+---
+
+## Prerequisites
+
+- Prometheus running and scraping your metrics
+- Python 3.11+
+- `sentinel-mlops` installed (see [Installation](./installation))
+
+---
+
+## Step 1 â€” Choose a metric to watch
+
+Pick any metric your Prometheus is already scraping. For this guide we use
+`http_request_duration_seconds` with label `job="api"`.
+
+```promql
+# verify it exists in Prometheus first
+http_request_duration_seconds{job="api"}
+```
+
+---
+
+## Step 2 â€” Configure Sentinel
+
+```python title="sentinel_run.py"
+from sentinel import Sentinel, SentinelConfig, WatchConfig
+from sentinel.pipeline.models import ExponentialSmoothingModel
+
+config = SentinelConfig(
+    prometheus_url="http://localhost:9090",  # your Prometheus URL
+    emitter_port=8080,                       # port Sentinel will serve /metrics on
+    artifact_store="./sentinel_artifacts",   # where models are saved to disk
+    watches=[
+        WatchConfig(
+            metric="http_request_duration_seconds",
+            labels={"job": "api"},
+            model_class=ExponentialSmoothingModel,
+            granularity="1m",   # data resolution
+            horizon="5m",       # how far ahead to predict
+            lookback="30m",     # training window size
+            cron="0 */6 * * *", # retrain every 6 hours
+        )
+    ]
+)
+```
+
+---
+
+## Step 3 â€” Start Sentinel
+
+```python title="sentinel_run.py"
+sentinel = Sentinel(config)
+sentinel.start()  # blocks â€” Ctrl+C to stop
+```
+
+Expected output:
+
+```
+2024-01-01T00:00:00 | INFO     | sentinel.core | Sentinel starting...
+2024-01-01T00:00:00 | INFO     | sentinel.core | Sentinel running. Watching 1 metric(s). Emitting on port 8080.
+2024-01-01T00:00:10 | INFO     | sentinel.pipeline.scheduler | [...] buffer ready, triggering cold start training
+2024-01-01T00:00:10 | INFO     | sentinel.pipeline.trainer | [...] training complete â€” version=v1 policy=full_retrain mae=0.0042
+```
+
+---
+
+## Step 4 â€” Add Grafana datasource
+
+In Grafana, add a second Prometheus datasource pointing to Sentinel:
+
+```
+URL: http://localhost:8080
+```
+
+---
+
+## Step 5 â€” Query predictions
+
+On any Grafana panel, add a second query using the Sentinel datasource:
+
+```promql
+# Original metric
+http_request_duration_seconds{job="api"}
+
+# Sentinel prediction (next 5 minutes)
+http_request_duration_seconds_sentinel_predicted{job="api", sentinel_horizon="5m"}
+```
+
+Both series appear on the same panel as overlapping lines.
+
+---
+
+## Check status
+
+At any time you can inspect what Sentinel is doing:
+
+```python
+status = sentinel.status()
+# {
+#   'http_request_duration_seconds{job="api"}': {
+#     'ready': True,
+#     'active_version': 'v1',
+#     'active_version_mae': 0.0042,
+#     'drift_mae': 0.0031,
+#     'buffer_fill': 1.0
+#   }
+# }
+```
+
+---
+
+## Rollback a model
+
+If a newly trained model is performing worse:
+
+```python
+sentinel.rollback(
+    metric="http_request_duration_seconds",
+    labels={"job": "api"}
+)
+# [INFO] rollback complete â€” now serving v1
+```
+
+:::info [INFO] Cold start time
+Sentinel needs to fill its buffer before training can begin. With `lookback="30m"` and
+`granularity="1m"`, that's 30 data points. On first run this takes ~30 minutes unless
+Prometheus has historical data to backfill from.
+:::
+
+
+================================================
+FILE: docs/models/arima.md
+================================================
+---
+id: arima
+title: ARIMAModel
+sidebar_label: ARIMAModel
+---
+
+# ARIMAModel
+
+`[INFO]` ARIMA(p, d, q) implemented from scratch with no external dependencies.
+
+```python
+from sentinel.pipeline.models import ARIMAModel
+```
+
+---
+
+## When to use
+
+- Metric is stationary or trend-stationary
+- Metric shows autocorrelation (current value depends on recent past values)
+- You've seen ExponentialSmoothingModel underfit residual autocorrelation
+- Examples: network packet rates, queue depths, database connection counts
+
+## When *not* to use
+
+- Metric is highly non-stationary with irregular jumps
+- You need very fast finetune (ARIMA refits fully on `partial_fit`)
+
+---
+
+## How it works
+
+Implements ARIMA(p, d, q):
+
+1. **Differencing** (`d` times): removes trend by computing successive differences
+2. **AR(p)**: autoregressive component â€” fits `p` lag coefficients via `lstsq`
+3. **MA(q)**: moving average correction â€” fits `q` residual lag coefficients
+
+Forecasting rolls the AR + MA forward for each horizon step.
+Future residuals are assumed zero (standard ARIMA convention).
+
+---
+
+## Parameters
+
+| Parameter | Default | Description |
+|---|---|---|
+| `p` | `3` | Autoregressive order â€” number of lag terms |
+| `d` | `1` | Differencing order â€” 1 removes linear trend, 2 removes quadratic |
+| `q` | `1` | Moving average order â€” number of residual lag terms |
+
+```python
+from sentinel.pipeline.models import ARIMAModel
+
+class MyARIMA(ARIMAModel):
+    def __init__(self, granularity, horizon, lookback):
+        super().__init__(granularity, horizon, lookback, p=5, d=1, q=2)
+
+WatchConfig(model_class=MyARIMA, ...)
+```
+
+---
+
+## Choosing p, d, q
+
+| Symptom | Suggestion |
+|---|---|
+| Metric has a clear upward/downward drift | `d=1` (first difference removes linear trend) |
+| Metric is already stationary | `d=0` |
+| ACF cuts off sharply after `k` lags | `q=k` |
+| PACF cuts off sharply after `k` lags | `p=k` |
+| Unsure | Start with `p=3, d=1, q=1` (the default) |
+
+---
+
+## Finetune behavior
+
+`partial_fit` performs a full refit on the new data window â€” ARIMA's state is
+not easily updated incrementally. The fitted parameters (`p`, `d`, `q`) are preserved.
+
+---
+
+## Artifact format
+
+```python
+{
+    "ar_coeffs": np.ndarray,      # shape (p,)
+    "ma_coeffs": np.ndarray,      # shape (q,)
+    "diff_init": list[np.ndarray], # values needed to invert differencing
+    "residuals": np.ndarray,
+    "p": int,
+    "d": int,
+    "q": int,
+    "horizon_steps": int,
+}
+```
+
+
+================================================
+FILE: docs/models/custom-models.md
+================================================
+---
+id: custom-models
+title: Custom Models
+sidebar_label: Custom Models
+---
+
+# CUSTOM MODELS
+
+`[INFO]` Subclass `BaseModel` and implement five methods. That's all.
+
+---
+
+## Interface
+
+```python
+from sentinel.pipeline.models import BaseModel, PredictionResult, TrainingResult
+import numpy as np
+
+class MyModel(BaseModel):
+
+    def fit(self, X: np.ndarray, y: np.ndarray) -> TrainingResult:
+        ...
+
+    def partial_fit(self, X: np.ndarray, y: np.ndarray) -> TrainingResult:
+        ...
+
+    def predict(self, X: np.ndarray) -> PredictionResult:
+        ...
+
+    def save(self, path: str) -> None:
+        ...
+
+    def load(self, path: str) -> None:
+        ...
+```
+
+Pass your class to `WatchConfig`:
+
+```python
+WatchConfig(
+    metric="my_metric",
+    model_class=MyModel,
+    ...
+)
+```
+
+---
+
+## Input shapes
+
+| Method | `X` shape | `y` shape |
+|---|---|---|
+| `fit` | `(n_samples, n_features)` | `(n_samples,)` |
+| `partial_fit` | `(n_samples, n_features)` | `(n_samples,)` |
+| `predict` | `(1, n_features)` | â€” returns `PredictionResult` |
+
+`n_features = n_lags + 2 + 4` where `n_lags = lookback / granularity`.
+
+---
+
+## PredictionResult
+
+```python
+@dataclass
+class PredictionResult:
+    values: np.ndarray              # shape (horizon_steps,) â€” required
+    timestamps: np.ndarray          # filled in by Predictor â€” leave as np.arange(...)
+    lower_bound: np.ndarray | None  # optional confidence bound
+    upper_bound: np.ndarray | None  # optional confidence bound
+    model_version: str | None       # filled in by Predictor â€” leave as None
+```
+
+---
+
+## TrainingResult
+
+```python
+@dataclass
+class TrainingResult:
+    mae: float            # mean absolute error on training set
+    mape: float           # mean absolute percentage error (%)
+    n_samples: int        # number of training samples
+    training_policy: str  # "full_retrain" or "finetune"
+    extra: dict           # any extra metadata you want logged
+```
+
+---
+
+## Fitted state
+
+Set `self._is_fitted = True` inside `fit()` and `load()`. The registry checks
+`model.is_fitted` before serving predictions.
+
+---
+
+## Persistence
+
+Use `joblib.dump` / `joblib.load` â€” same as the built-in models:
+
+```python
+import joblib
+
+def save(self, path: str) -> None:
+    joblib.dump({
+        "weights": self._weights,
+        "some_param": self.some_param,
+    }, path)
+
+def load(self, path: str) -> None:
+    state = joblib.load(path)
+    self._weights = state["weights"]
+    self.some_param = state["some_param"]
+    self._is_fitted = True
+```
+
+---
+
+## Full example â€” Ridge Regression
+
+```python
+import numpy as np
+import joblib
+from sentinel.pipeline.models import BaseModel, PredictionResult, TrainingResult
+from sentinel.utils.time import parse_duration_to_steps
+
+
+class RidgeRegressionModel(BaseModel):
+    """
+    Ridge regression (L2-regularized linear regression).
+    Closed-form solution: w = (X'X + Î»I)^{-1} X'y
+    """
+
+    def __init__(self, granularity: str, horizon: str, lookback: str, alpha: float = 1.0):
+        super().__init__(granularity, horizon, lookback)
+        self.alpha = alpha
+        self._weights: np.ndarray = None
+        self._intercept: float = 0.0
+        self._horizon_steps = parse_duration_to_steps(horizon, granularity)
+
+    def fit(self, X: np.ndarray, y: np.ndarray) -> TrainingResult:
+        X_b = np.hstack([np.ones((X.shape[0], 1)), X])
+        n_features = X_b.shape[1]
+        reg = self.alpha * np.eye(n_features)
+        reg[0, 0] = 0  # don't regularize intercept
+        self._weights = np.linalg.solve(X_b.T @ X_b + reg, X_b.T @ y)
+        self._intercept = float(self._weights[0])
+        self._weights = self._weights[1:]
+        self._is_fitted = True
+
+        y_pred = X_b @ np.hstack([self._intercept, self._weights])
+        mae = float(np.mean(np.abs(y - y_pred)))
+        mape = float(np.mean(np.abs((y - y_pred) / (y + 1e-8)))) * 100
+
+        return TrainingResult(mae=mae, mape=mape, n_samples=len(y),
+                              training_policy="full_retrain",
+                              extra={"alpha": self.alpha})
+
+    def partial_fit(self, X: np.ndarray, y: np.ndarray) -> TrainingResult:
+        # Ridge has a closed form â€” just refit on new data
+        return self.fit(X, y)
+
+    def predict(self, X: np.ndarray) -> PredictionResult:
+        if not self._is_fitted:
+            raise RuntimeError("Model is not fitted yet.")
+        values = []
+        current = np.atleast_2d(X[0])
+        for _ in range(self._horizon_steps):
+            val = float(self._intercept + np.dot(current.ravel(), self._weights))
+            values.append(val)
+            current = np.roll(current, -1)
+            current[0, -1] = val
+        return PredictionResult(
+            values=np.array(values),
+            timestamps=np.arange(self._horizon_steps, dtype=float),
+        )
+
+    def save(self, path: str) -> None:
+        joblib.dump({
+            "weights": self._weights,
+            "intercept": self._intercept,
+            "alpha": self.alpha,
+            "horizon_steps": self._horizon_steps,
+        }, path)
+
+    def load(self, path: str) -> None:
+        state = joblib.load(path)
+        self._weights = state["weights"]
+        self._intercept = state["intercept"]
+        self.alpha = state["alpha"]
+        self._horizon_steps = state["horizon_steps"]
+        self._is_fitted = True
+```
+
+Use it exactly like any built-in model:
+
+```python
+WatchConfig(
+    metric="my_metric",
+    model_class=RidgeRegressionModel,
+    granularity="1m",
+    horizon="5m",
+    lookback="30m",
+)
+```
+
+:::info [INFO] Constructor signature
+Your model class must accept `granularity`, `horizon`, and `lookback` as its first
+three positional arguments â€” Sentinel instantiates it as `MyModel(granularity, horizon, lookback)`.
+Extra parameters must have defaults.
+:::
+
+
+================================================
+FILE: docs/models/exponential-smoothing.md
+================================================
+---
+id: exponential-smoothing
+title: ExponentialSmoothingModel
+sidebar_label: ExponentialSmoothingModel
+---
+
+# ExponentialSmoothingModel
+
+`[INFO]` Holt's double exponential smoothing. Handles level and trend. Good default for most metrics.
+
+```python
+from sentinel.pipeline.models import ExponentialSmoothingModel
+```
+
+---
+
+## When to use
+
+- Metric drifts gradually up or down over time
+- You want lightweight, interpretable forecasts
+- Metric has no strong weekly/daily seasonality
+- Good general-purpose default if you're unsure which model to use
+
+## When *not* to use
+
+- Metric has strong hourly or daily seasonality (use ARIMA instead)
+- Metric changes abruptly and frequently (use SGDRegressorModel instead)
+
+---
+
+## How it works
+
+Implements Holt's method â€” tracks two components updated at each timestep:
+
+- **Level** (`l_t`): smoothed estimate of the current value
+- **Trend** (`b_t`): smoothed estimate of the current slope
+
+```
+l_t = Î± * y_t + (1 - Î±) * (l_{t-1} + b_{t-1})
+b_t = Î² * (l_t - l_{t-1}) + (1 - Î²) * b_{t-1}
+```
+
+Forecast for step `h` ahead:
+
+```
+Å·_{t+h} = l_t + h * b_t
+```
+
+---
+
+## Parameters
+
+| Parameter | Default | Description |
+|---|---|---|
+| `alpha` | `0.3` | Level smoothing factor (0â€“1). Higher = more weight on recent values |
+| `beta` | `0.1` | Trend smoothing factor (0â€“1). Higher = trend adapts faster |
+
+```python
+from sentinel.pipeline.models import ExponentialSmoothingModel
+
+# Custom alpha/beta â€” subclass or modify after instantiation
+model = ExponentialSmoothingModel(
+    granularity="1m",
+    horizon="5m",
+    lookback="30m",
+    alpha=0.5,
+    beta=0.2,
+)
+```
+
+To use custom parameters with `WatchConfig`, subclass:
+
+```python
+class FastAdaptSmoothing(ExponentialSmoothingModel):
+    def __init__(self, granularity, horizon, lookback):
+        super().__init__(granularity, horizon, lookback, alpha=0.5, beta=0.2)
+
+WatchConfig(model_class=FastAdaptSmoothing, ...)
+```
+
+---
+
+## Finetune behavior
+
+`partial_fit` continues updating level and trend from their current state on each
+incoming value. No reinitialization â€” the model adapts in-place.
+
+---
+
+## Artifact format
+
+```python
+{
+    "level": float,
+    "trend": float,
+    "alpha": float,
+    "beta": float,
+    "horizon_steps": int,
+}
+```
+
+
+================================================
+FILE: docs/models/linear.md
+================================================
+---
+id: linear
+title: LinearTrendModel
+sidebar_label: LinearTrendModel
+---
+
+# LinearTrendModel
+
+`[INFO]` Least-squares linear regression over lag features. Fastest model. Best baseline.
+
+```python
+from sentinel.pipeline.models import LinearTrendModel
+```
+
+---
+
+## When to use
+
+- Metric has a clear, consistent upward or downward trend
+- You want the fastest possible training time
+- You want an interpretable baseline to compare other models against
+- You don't need seasonality handling
+
+## When *not* to use
+
+- Metric oscillates around a mean with no clear trend
+- Metric has strong autocorrelation structure
+- Metric changes regime suddenly and frequently
+
+---
+
+## How it works
+
+Fits a linear regression model:
+
+```
+y = intercept + coeff_1 * lag_1 + coeff_2 * lag_2 + ... + coeff_n * lag_n
+```
+
+Uses `numpy.linalg.lstsq` â€” closed-form solution, no iterations.
+
+For multi-step prediction (`horizon > granularity`), it rolls predictions forward:
+each step's predicted value becomes the next step's most recent lag feature.
+
+---
+
+## Finetune behavior
+
+`partial_fit` blends new coefficients with existing ones (weighted 70/30):
+
+```
+new_coefficients = 0.7 * old_coefficients + 0.3 * freshly_fitted_coefficients
+```
+
+This avoids catastrophic forgetting while still adapting to recent data.
+
+---
+
+## Usage
+
+```python
+from sentinel import WatchConfig
+from sentinel.pipeline.models import LinearTrendModel
+
+WatchConfig(
+    metric="requests_per_second",
+    model_class=LinearTrendModel,
+    granularity="1m",
+    horizon="5m",
+    lookback="30m",
+    ...
+)
+```
+
+No extra parameters â€” `LinearTrendModel` is configured entirely through `WatchConfig`.
+
+---
+
+## Artifact format
+
+Saved as a `joblib` dict:
+
+```python
+{
+    "coefficients": np.ndarray,  # shape (n_features,)
+    "intercept": float,
+    "horizon_steps": int,
+}
+```
+
+
+================================================
+FILE: docs/models/overview.md
+================================================
+---
+id: overview
+title: Models Overview
+sidebar_label: Overview
+---
+
+# MODELS
+
+`[INFO]` Four built-in models. All implement the same interface. All are interchangeable.
+
+---
+
+## Comparison
+
+| Model | Best for | Finetune-friendly | Seasonality | External deps |
+|---|---|---|---|---|
+| `LinearTrendModel` | Clear linear trends, baseline | Partial (weighted blend) | No | None |
+| `ExponentialSmoothingModel` | Gradual trends, stable metrics | Yes (level/trend update) | No | None |
+| `ARIMAModel` | Stationary/trend-stationary | Refits on new window | No | None |
+| `SGDRegressorModel` | Continuously evolving metrics | Yes (continues from weights) | No | None |
+
+---
+
+## How to choose
+
+```
+Does your metric have a clear linear upward/downward trend?
+  YES â†’ LinearTrendModel (fastest, most interpretable)
+  NO  â†“
+
+Does it fluctuate around a gradually shifting mean?
+  YES â†’ ExponentialSmoothingModel (good default for most metrics)
+  NO  â†“
+
+Is it stationary or trend-stationary with autocorrelation?
+  YES â†’ ARIMAModel (handles serial correlation explicitly)
+  NO  â†“
+
+Does it evolve continuously and unpredictably?
+  YES â†’ SGDRegressorModel (online learning â€” never stops adapting)
+```
+
+---
+
+## Importing models
+
+```python
+from sentinel.pipeline.models import (
+    LinearTrendModel,
+    ExponentialSmoothingModel,
+    ARIMAModel,
+    SGDRegressorModel,
+)
+
+# or the base class for custom models
+from sentinel.pipeline.models import BaseModel, PredictionResult, TrainingResult
+```
+
+---
+
+## Feature input shape
+
+All models receive the same feature matrix built by `build_feature_matrix()`:
+
+| Feature group | Size | Description |
+|---|---|---|
+| Lag features | `n_lags` | Raw values from the lookback window |
+| Rolling mean | `1` | Mean of the lookback window |
+| Rolling std | `1` | Std dev of the lookback window |
+| Time features | `4` | `sin/cos(hour_of_day)`, `sin/cos(day_of_week)` |
+
+`n_lags = lookback / granularity` â€” for `lookback="30m"` and `granularity="1m"`, that's 30 lag features.
+
+Total feature count: `n_lags + 2 + 4 = n_lags + 6`
+
+---
+
+## Prediction output shape
+
+`model.predict(X)` receives `X` of shape `(1, n_features)` and must return a
+`PredictionResult` with `values` of length `horizon / granularity`.
+
+For `horizon="5m"` and `granularity="1m"`: 5 prediction steps.
+
+---
+
+## All models share the same interface
+
+```python
+# fit on historical data
+result: TrainingResult = model.fit(X_train, y_train)
+
+# incremental update (finetune)
+result: TrainingResult = model.partial_fit(X_recent, y_recent)
+
+# inference
+result: PredictionResult = model.predict(X_latest)
+
+# persistence
+model.save("/path/to/model.joblib")
+model.load("/path/to/model.joblib")
+
+# state check
+model.is_fitted  # bool
+```
+
+
+================================================
+FILE: docs/models/sgd.md
+================================================
+---
+id: sgd
+title: SGDRegressorModel
+sidebar_label: SGDRegressorModel
+---
+
+# SGDRegressorModel
+
+`[INFO]` Online learning via stochastic gradient descent. Most finetune-friendly model in the pack.
+
+```python
+from sentinel.pipeline.models import SGDRegressorModel
+```
+
+---
+
+## When to use
+
+- Metric evolves continuously and unpredictably
+- You want a model that never stops adapting
+- Drift triggers are frequent â€” finetune cost must be low
+- Examples: live user traffic, real-time error rates, streaming event counts
+
+## When *not* to use
+
+- Metric is very stable and well-structured (overkill â€” use LinearTrend)
+- You need strong explainability of model parameters
+
+---
+
+## How it works
+
+Implements linear regression trained via SGD:
+
+```
+Å· = weights Â· X + bias
+loss = (Å· - y)Â²
+weights -= lr * (error * X + l2 * weights)
+bias    -= lr * error
+```
+
+Each training run shuffles samples and iterates for `epochs` passes.
+On `partial_fit`, it continues from the current `weights` and `bias` without
+reinitializing â€” the defining advantage over the other models.
+
+---
+
+## Parameters
+
+| Parameter | Default | Description |
+|---|---|---|
+| `learning_rate` | `0.01` | Step size for each gradient update |
+| `epochs` | `10` | Number of passes over the training data per fit |
+| `l2` | `1e-4` | L2 regularization coefficient (weight decay) |
+
+```python
+from sentinel.pipeline.models import SGDRegressorModel
+
+class AggressiveSGD(SGDRegressorModel):
+    def __init__(self, granularity, horizon, lookback):
+        super().__init__(
+            granularity, horizon, lookback,
+            learning_rate=0.05,
+            epochs=20,
+            l2=1e-5,
+        )
+
+WatchConfig(model_class=AggressiveSGD, ...)
+```
+
+---
+
+## Tuning tips
+
+| Goal | Adjustment |
+|---|---|
+| Adapt faster to new patterns | Increase `learning_rate` |
+| Reduce oscillation / instability | Decrease `learning_rate` |
+| Prevent weights from growing large | Increase `l2` |
+| Improve convergence on small datasets | Increase `epochs` |
+
+:::warning [WARN] Learning rate sensitivity
+SGD is sensitive to learning rate. If predictions become erratic after a finetune,
+try lowering `learning_rate` to `0.001`. If the model is too slow to adapt,
+try `0.05`.
+:::
+
+---
+
+## Finetune behavior
+
+`partial_fit` calls `_sgd_update()` from the current weight state â€” no reinitialization.
+This is the only model where finetune is genuinely incremental.
+
+For all other models, `partial_fit` either does a weighted blend (LinearTrend),
+an in-place state update (ExponentialSmoothing), or a full refit (ARIMA).
+
+---
+
+## Artifact format
+
+```python
+{
+    "weights": np.ndarray,    # shape (n_features,)
+    "bias": float,
+    "learning_rate": float,
+    "epochs": int,
+    "l2": float,
+    "horizon_steps": int,
+}
+```
+
+
+================================================
+FILE: src/css/custom.css
+================================================
+[Empty file]
+
+
+================================================
+FILE: static/.nojekyll
+================================================
+[Empty file]
+
